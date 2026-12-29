@@ -6,6 +6,7 @@ import { Menu } from '@actual-app/components/menu';
 import type { MenuItemObject } from '@actual-app/components/menu';
 
 import { useEnvelopeSheetValue } from '#components/budget/envelope/EnvelopeBudgetComponents';
+import { useHasOverspending } from '#hooks/useHasOverspending';
 import { envelopeBudget } from '#spreadsheet/bindings';
 
 export type ToBudgetMenuActions = {
@@ -13,6 +14,7 @@ export type ToBudgetMenuActions = {
   onCover: () => void;
   onHoldBuffer: () => void;
   onResetHoldBuffer: () => void;
+  onCoverAll: () => void;
   onBudgetAction?: (month: string, action: string, arg?: unknown) => void;
   month: string;
 };
@@ -22,6 +24,7 @@ export function useToBudgetMenu({
   onCover,
   onHoldBuffer,
   onResetHoldBuffer,
+  onCoverAll,
   onBudgetAction,
   month,
 }: ToBudgetMenuActions) {
@@ -32,6 +35,7 @@ export function useToBudgetMenu({
   const manualBuffered =
     useEnvelopeSheetValue(envelopeBudget.manualBuffered) ?? 0;
   const autoBuffered = useEnvelopeSheetValue(envelopeBudget.autoBuffered) ?? 0;
+  const hasOverspending = useHasOverspending(month);
 
   const availableItems: MenuItemObject<string>[] = [
     ...(toBudget > 0
@@ -74,6 +78,14 @@ export function useToBudgetMenu({
           },
         ]
       : []),
+    ...(toBudget > 0 && hasOverspending
+      ? [
+          {
+            name: 'cover-all',
+            text: t('Cover all overspending'),
+          },
+        ]
+      : []),
   ];
 
   const items: MenuItemObject<string>[] =
@@ -102,6 +114,9 @@ export function useToBudgetMenu({
       case 'reset-buffer':
         onResetHoldBuffer?.();
         break;
+      case 'cover-all':
+        onCoverAll?.();
+        break;
       case 'disable-auto-buffer':
         onBudgetAction?.(month, 'reset-income-carryover', {});
         break;
@@ -124,6 +139,7 @@ export function ToBudgetMenu({
   onCover,
   onHoldBuffer,
   onResetHoldBuffer,
+  onCoverAll,
   onBudgetAction,
   month,
   ...props
@@ -133,6 +149,7 @@ export function ToBudgetMenu({
     onCover,
     onHoldBuffer,
     onResetHoldBuffer,
+    onCoverAll,
     onBudgetAction,
     month,
   });

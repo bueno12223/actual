@@ -155,6 +155,15 @@ export function EnvelopeBudgetSummaryModal({
               void onBudgetAction(month, 'reset-hold');
               close();
             }}
+            onCoverAll={() => {
+              void onBudgetAction(
+                month,
+                'cover-all-overspending',
+                undefined,
+                t('Covered overspending from To Budget'),
+              );
+              close();
+            }}
             onBudgetAction={onBudgetAction}
           />
         </SheetNameProvider>

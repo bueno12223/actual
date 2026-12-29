@@ -4,7 +4,11 @@ import * as asyncStorage from '#platform/server/asyncStorage';
 import * as db from '#server/db';
 import * as sheet from '#server/sheet';
 import { batchMessages } from '#server/sync';
-import { convertAtMonthRate, getSqlDefaultCurrencyCode } from '#shared/fx/sql';
+import {
+  convertAtMonthRate,
+  getSqlDefaultCurrencyCode,
+  isSqlConversionEnabled,
+} from '#shared/fx/sql';
 import { getLocale } from '#shared/locale';
 import * as monthUtils from '#shared/months';
 import { integerToCurrencyWithDecimal, safeNumber } from '#shared/util';
@@ -785,6 +789,70 @@ export async function coverOverspending({
       from,
       currencyCode,
     });
+  });
+}
+
+// Covers every overspent category and currency line from To Budget, in budget
+// order, until To Budget runs out. These are the balances next month takes
+// from To Budget: hidden categories count, and balances that roll over don't.
+export async function coverAllOverspending({
+  month,
+}: {
+  month: string;
+}): Promise<void> {
+  const sheetName = monthUtils.sheetForMonth(month);
+  let available = await getSheetValue(sheetName, 'to-budget');
+  if (available <= 0) {
+    return;
+  }
+
+  const groups = await db.getCategoriesGrouped();
+  const lineIds = groups
+    .filter(group => !group.is_income)
+    .flatMap(group => group.categories ?? [])
+    // Without multiple currencies a line counts nothing
+    .flatMap(cat =>
+      isSqlConversionEnabled() ? getBudgetLineIds(cat.id, month) : [cat.id],
+    );
+
+  await batchMessages(async () => {
+    for (const id of lineIds) {
+      const overspent = -(await getSheetValue(sheetName, 'leftover-' + id));
+      if (
+        overspent <= 0 ||
+        (await getSheetBoolean(sheetName, 'carryover-' + id))
+      ) {
+        continue;
+      }
+
+      const budgeted = await getSheetValue(sheetName, 'budget-' + id);
+      // What To Budget pays for an amount, which it counts in the default
+      // currency by converting the whole budget of the line
+      const getCost = (amount: number) =>
+        convertBetweenLines(budgeted + amount, id, 'to-budget', month) -
+        convertBetweenLines(budgeted, id, 'to-budget', month);
+
+      let covered = overspent;
+      if (getCost(covered) > available) {
+        covered = Math.min(
+          overspent,
+          convertBetweenLines(available, 'to-budget', id, month),
+        );
+        // Rounding between currencies must not overbudget the month
+        while (covered > 0 && getCost(covered) > available) {
+          covered--;
+        }
+      }
+      if (covered <= 0) {
+        continue;
+      }
+
+      await setBudget({ category: id, month, amount: budgeted + covered });
+      available -= getCost(covered);
+      if (available <= 0) {
+        break;
+      }
+    }
   });
 }
 

@@ -126,6 +126,7 @@ export type BudgetHandlers = {
   'budget/hold-for-next-month': typeof actions.holdForNextMonth;
   'budget/reset-hold': typeof actions.resetHold;
   'budget/cover-overspending': typeof actions.coverOverspending;
+  'budget/cover-all-overspending': typeof actions.coverAllOverspending;
   'budget/transfer-available': typeof actions.transferAvailable;
   'budget/cover-overbudgeted': typeof actions.coverOverbudgeted;
   'budget/transfer-category': typeof actions.transferCategory;
@@ -210,6 +211,10 @@ app.method('budget/reset-hold', mutator(undoable(actions.resetHold)));
 app.method(
   'budget/cover-overspending',
   mutator(undoable(actions.coverOverspending)),
+);
+app.method(
+  'budget/cover-all-overspending',
+  mutator(undoable(actions.coverAllOverspending)),
 );
 app.method(
   'budget/transfer-available',

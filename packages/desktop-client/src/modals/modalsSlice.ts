@@ -551,6 +551,7 @@ export type Modal =
           month: string,
           type: string,
           args?: unknown,
+          undoMessage?: string,
         ) => Promise<void>;
       };
     }

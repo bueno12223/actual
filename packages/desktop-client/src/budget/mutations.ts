@@ -686,6 +686,11 @@ type ApplyBudgetActionPayload =
       };
     }
   | {
+      type: 'cover-all-overspending';
+      month: string;
+      args?: never;
+    }
+  | {
       type: 'transfer-available';
       month: string;
       args: {
@@ -874,6 +879,9 @@ export function useBudgetActions() {
             amount: args.amount,
             currencyCode: args.currencyCode,
           });
+          return null;
+        case 'cover-all-overspending':
+          await send('budget/cover-all-overspending', { month });
           return null;
         case 'transfer-available':
           await send('budget/transfer-available', {

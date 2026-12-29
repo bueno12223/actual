@@ -1,5 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react';
 import type { CSSProperties, MouseEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { Popover } from '@actual-app/components/popover';
 import { View } from '@actual-app/components/view';
@@ -16,7 +17,12 @@ import { ToBudgetMenu } from './ToBudgetMenu';
 
 type ToBudgetProps = {
   month: string;
-  onBudgetAction: (month: string, action: string, arg?: unknown) => void;
+  onBudgetAction: (
+    month: string,
+    action: string,
+    arg?: unknown,
+    undoMessage?: string,
+  ) => void;
   prevMonthName: string;
   style?: CSSProperties;
   amountStyle?: CSSProperties;
@@ -30,6 +36,7 @@ export function ToBudget({
   amountStyle,
   isCollapsed = false,
 }: ToBudgetProps) {
+  const { t } = useTranslation();
   const [menuStep, _setMenuStep] = useState<string>('actions');
   const triggerRef = useRef(null);
   const format = useFormat();
@@ -106,6 +113,15 @@ export function ToBudget({
               onResetHoldBuffer={() => {
                 onBudgetAction(month, 'reset-hold');
                 setMenuOpen(false);
+              }}
+              onCoverAll={() => {
+                onBudgetAction(
+                  month,
+                  'cover-all-overspending',
+                  undefined,
+                  t('Covered overspending from To Budget'),
+                );
+                closeMenu();
               }}
               month={month}
               onBudgetAction={onBudgetAction}

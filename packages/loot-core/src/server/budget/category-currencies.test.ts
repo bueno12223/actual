@@ -11,6 +11,7 @@ import * as monthUtils from '#shared/months';
 
 import {
   copyPreviousMonth,
+  coverAllOverspending,
   coverOverbudgeted,
   coverOverspending,
   resetIncomeCarryover,
@@ -986,6 +987,100 @@ describe('Currency line actions (envelope)', () => {
     await settle();
     expect(budget(jan, 'rent')).toBe(0);
     expect(value(jan, `leftover-${sek}`)).toBe(-54444);
+  });
+
+  describe('covering all overspending from To Budget', () => {
+    async function earn(amount: number) {
+      await db.insertTransaction({
+        date: '2017-01-02',
+        amount,
+        account: 'eur',
+        category: 'salary',
+      });
+      await settle();
+    }
+
+    beforeEach(async () => {
+      await db.insertCategory({
+        id: 'rent',
+        name: 'Rent',
+        cat_group: 'expenses',
+      });
+      await db.insertTransaction({
+        date: '2017-01-03',
+        amount: -5000,
+        account: 'eur',
+        category: 'rent',
+      });
+      await settle();
+    });
+
+    it('covers categories and currency lines in one undo step', async () => {
+      await earn(100000);
+      await setBudget({ category: food, month: '2017-01', amount: 8000 });
+      await spend('eur', '2017-01-10', -3000);
+      await spend('sek', '2017-01-10', -10000);
+      expect(value(feb, 'last-month-overspent')).toBe(-5900);
+      const toBudget = Number(value(jan, 'to-budget'));
+
+      await app.handlers['budget/cover-all-overspending']({
+        month: '2017-01',
+      });
+      await settle();
+      expect(value(jan, `leftover-${sek}`)).toBe(0);
+      expect(value(jan, 'leftover-rent')).toBe(0);
+      // A positive balance stays as it is
+      expect(value(jan, `leftover-${food}`)).toBe(5000);
+      expect(value(jan, 'to-budget')).toBe(toBudget - 5900);
+      expect(value(feb, 'last-month-overspent')).toBe(0);
+
+      await undo();
+      await settle();
+      expect(value(jan, `leftover-${sek}`)).toBe(-10000);
+      expect(value(jan, 'leftover-rent')).toBe(-5000);
+      expect(value(jan, 'to-budget')).toBe(toBudget);
+    });
+
+    it('stops when To Budget runs out, without overbudgeting', async () => {
+      await earn(5455);
+      await spend('sek', '2017-01-10', -100000);
+
+      await coverAllOverspending({ month: '2017-01' });
+      await settle();
+      expect(value(jan, 'to-budget')).toBe(0);
+      expect(value(feb, 'last-month-overspent')).toBeLessThan(0);
+      const budgetedRent = budget(jan, 'rent');
+      const budgetedSek = budget(jan, sek);
+
+      // Nothing is left to cover with
+      await coverAllOverspending({ month: '2017-01' });
+      await settle();
+      expect(budget(jan, 'rent')).toBe(budgetedRent);
+      expect(budget(jan, sek)).toBe(budgetedSek);
+    });
+
+    it('covers hidden categories but not balances that roll over', async () => {
+      await earn(100000);
+      await db.updateCategory({
+        id: 'rent',
+        name: 'Rent',
+        cat_group: 'expenses',
+        is_income: 0,
+        hidden: 1,
+      });
+      await spend('eur', '2017-01-10', -3000);
+      await setCategoryCarryover({
+        startMonth: '2017-01',
+        category: food,
+        flag: true,
+      });
+      await settle();
+
+      await coverAllOverspending({ month: '2017-01' });
+      await settle();
+      expect(value(jan, 'leftover-rent')).toBe(0);
+      expect(value(jan, `leftover-${food}`)).toBe(-3000);
+    });
   });
 
   it('covers To Budget from a line in another currency', async () => {
